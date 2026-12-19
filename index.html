@@ -1,0 +1,103 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no" />
+<title>英语冒险岛 · 3D 英语学习游戏</title>
+<link rel="stylesheet" href="./src/style.css" />
+<script type="importmap">
+{ "imports": { "three": "./vendor/three.module.js" } }
+</script>
+</head>
+<body>
+<div id="app">
+  <canvas id="scene"></canvas>
+
+  <!-- ================= HUD ================= -->
+  <div id="hud" class="hidden">
+    <div class="topbar">
+      <div class="pill" title="星星：用来买装扮"><span>⭐</span><b id="v-stars">0</b></div>
+      <div class="pill" title="碎片：用来升级宠物"><span>🧩</span><b id="v-frag">0</b></div>
+      <div class="pill pet" title="宠物等级" id="pill-pet"><span id="v-pet-emoji">🐱</span><b id="v-pet">Lv.1</b></div>
+      <div class="grow"></div>
+      <button class="icobtn" id="btn-mic" title="麦克风（口型魔法 + 跟读）">🎤</button>
+      <button class="icobtn" id="btn-cam" title="摄像头">📷</button>
+      <button class="icobtn" id="btn-pet" title="宠物 / 养成">🐾</button>
+      <button class="icobtn" id="btn-parent" title="家长中心">📊</button>
+      <button class="icobtn" id="btn-help" title="帮助">❓</button>
+    </div>
+
+    <div id="hint" class="hidden"></div>
+    <div id="subtitle" class="hidden"></div>
+
+    <div id="cam-panel" class="hidden">
+      <div class="cam-frame">
+        <video id="cam-video" autoplay muted playsinline></video>
+        <div class="cam-ring" id="cam-ring"></div>
+        <div class="cam-badge" id="cam-badge">🎤 嘴巴动起来</div>
+      </div>
+    </div>
+
+    <div id="micwrap" class="hidden">
+      <div class="mic-label">🎙️ 正在听你说</div>
+      <div class="micbar"><div class="fill" id="mic-fill"></div></div>
+    </div>
+
+    <div id="bottombar">
+      <span class="kbd">W A S D</span> 走动
+      <span class="sep">·</span> 点击地面也能走
+      <span class="sep">·</span> 走到发光石碑前按 <span class="kbd">E</span> 学习
+    </div>
+  </div>
+
+  <!-- ================= 弹窗 ================= -->
+  <div id="overlay" class="hidden"><div class="panel" id="panel"></div></div>
+  <div id="toast" class="hidden"></div>
+
+  <!-- ================= 开始页 ================= -->
+  <div id="start">
+    <div class="start-card">
+      <div class="logo">🏝️</div>
+      <h1>英语冒险岛</h1>
+      <p class="sub">人教版三年级上册 · 6 个单元 · 边走边学</p>
+      <div class="roles">
+        <button class="role" data-gender="boy">
+          <span class="face">🧒</span><span>小男孩</span><small>小黄帽 · 红领巾 · 背带裤</small>
+        </button>
+        <button class="role" data-gender="girl">
+          <span class="face">👧</span><span>小女孩</span><small>双马尾 · 红领巾 · 背带裙</small>
+        </button>
+      </div>
+      <div class="start-row">
+        <label>我叫</label>
+        <input id="name-input" maxlength="10" placeholder="输入你的名字（可不填）" />
+      </div>
+      <button id="btn-start" class="big">进入冒险岛 →</button>
+      <p class="tiny">进入后会请求麦克风与摄像头权限，用于「嘴巴跟着你动」和「跟读打分」。<br/>不允许也能玩，所有题目都可以点选完成。</p>
+      <div id="start-msg" class="msg"></div>
+    </div>
+  </div>
+
+  <!-- ================= 加载 ================= -->
+  <div id="loading" class="hidden"><div class="spinner"></div><span>正在生成海岛…</span></div>
+</div>
+
+<div id="filewarn" class="hidden">
+  <div class="fw-card">
+    <div class="fw-emoji">🚪</div>
+    <h2>请双击 start.bat 启动</h2>
+    <p>直接双击 index.html 浏览器会拦住本地模块，游戏跑不起来。<br/>回到文件夹，双击 <b>start.bat</b>，它会自动打开浏览器。</p>
+    <p class="fw-small">没有反应的话，在文件夹里按住 Shift + 右键 → 「在终端中打开」，输入 <code>python serve.py</code>。</p>
+  </div>
+</div>
+
+<script>
+  if (location.protocol === 'file:') {
+    document.getElementById('filewarn').classList.remove('hidden');
+    document.getElementById('start').style.display = 'none';
+  }
+</script>
+
+<script type="module" src="./src/main.js"></script>
+</body>
+</html>
