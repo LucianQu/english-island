@@ -3,12 +3,14 @@
 // ============================================================
 import { audio } from './audio.js';
 import { ui, el, escapeHtml, fmtTime, todayKey } from './ui.js';
-import { SHOP, PET_STAGES, petStageOf, nextPetStage, UNITS, ALL_WORDS, PRAISE_ZH } from './data.js';
+import { SHOP, PET_STAGES, petStageOf, nextPetStage, STAGES, ALL_WORDS, TOTAL_COUNT, STAGE_BY_ID, PRAISE_ZH } from './data.js';
 import { showUnitMenu, startLesson, startDialogue } from './lessons.js';
+import { openMap } from './map.js';
+import { openArcadeMenu, openArcadeGame } from './arcade.js';
 import { startFishing, startBalloon, startChess, endActive } from './minigames.js';
 import { cameraKit } from './camera.js';
 
-const SAVE_KEY = 'english-island-save-v2';
+const SAVE_KEY = 'english-island-save-v3';
 
 // 只有教材里的真词才会进「已学会 / 今日新词」，避免对话、棋局污染统计
 const VOCAB = new Set(ALL_WORDS.map(w => w.en));
@@ -30,7 +32,7 @@ function mediaErr(kind, reason) {
 
 function defaultState() {
   return {
-    v: 2,
+    v: 3,
     name: '',
     gender: 'boy',
     stars: 0,
@@ -40,6 +42,10 @@ function defaultState() {
     learned: {},
     days: {},
     totalMs: 0,
+    progress: {},
+    settings: { bgm: true, sfx: true, voice: true },
+    lastStage: 'abc',
+    lastUnit: null,
   };
 }
 
@@ -65,6 +71,8 @@ export class Game {
       const s = JSON.parse(raw);
       return Object.assign(defaultState(), s, {
         outfit: Object.assign(defaultState().outfit, s.outfit || {}),
+        settings: Object.assign(defaultState().settings, s.settings || {}),
+        progress: s.progress || {},
       });
     } catch (e) {
       return defaultState();
@@ -118,6 +126,12 @@ export class Game {
       rec.w = (rec.w || 0) + 1;
       rec.t = Date.now();
       this.state.learned[word.en] = rec;
+    }
+
+    if (isVocab && word.unit) {
+      const p = this.state.progress[word.unit] || (this.state.progress[word.unit] = {});
+      p.played = true;
+      p.t = Date.now();
     }
 
     this.state.stars += stars;
@@ -185,8 +199,12 @@ export class Game {
 
   // ---------- 交互入口 ----------
   openInteractable(item) {
+    if (!item) return;
+    if (item.type === 'stage') { audio.stopSpeak(); openMap(this, item.stageId); return; }
     if (item.type === 'unit') { audio.stopSpeak(); showUnitMenu(this, item.unitId); return; }
     if (item.type === 'house') { this.openHouse(); return; }
+    if (item.type === 'arcade') { audio.stopSpeak(); openArcadeMenu(this); return; }
+    if (item.type === 'paint' || item.type === 'driver') { audio.stopSpeak(); openArcadeGame(this, item.type); return; }
     if (item.type === 'fishing') { startFishing(this); return; }
     if (item.type === 'balloon') { startBalloon(this); return; }
     if (item.type === 'chess') { startChess(this); return; }
@@ -199,7 +217,7 @@ export class Game {
     ui.open(`
       <button class="close" data-close>✕</button>
       <h2>🏠 我的小屋</h2>
-      <p class="lead">已学会 <b>${learned}</b> / ${ALL_WORDS.length} 个单词 · 星星 ⭐ ${this.state.stars}</p>
+      <p class="lead">已学会 <b>${learned}</b> / ${TOTAL_COUNT} 个单词 · 星星 ⭐ ${this.state.stars}</p>
       <div class="petrow">
         <div style="font-size:44px">${st.emoji}</div>
         <div style="flex:1">
@@ -345,7 +363,7 @@ export class Game {
       </div>
 
       <div style="display:flex;gap:10px;margin:16px 0 6px;font-size:13px;font-weight:800;color:#5b6b7c">
-        <span>累计学会 ${learned.length} / ${ALL_WORDS.length}</span>
+        <span>累计学会 ${learned.length} / ${TOTAL_COUNT}</span>
         <span>·</span>
         <span>总时长 ${fmtTime(this.state.totalMs / 1000)}</span>
       </div>
@@ -357,19 +375,89 @@ export class Game {
            </table>`
         : `<div style="font-size:13px;color:#5b6b7c;padding:10px 0">还没有错词，真棒 🎉</div>`}
 
-      <div class="row" style="margin-top:18px">
-        <button class="big ghost" id="p-export" style="flex:1;font-size:14px;padding:13px">导出学习报告</button>
-        <button class="big ghost" id="p-reset" style="flex:0 0 auto;font-size:14px;padding:13px 18px;color:#b3182f">清空数据</button>
+      <div style="font-size:12.5px;font-weight:800;color:#5b6b7c;margin:18px 0 8px">声音设置</div>
+      <div class="row">
+        <button class="big ghost" id="p-bgm" style="flex:1">🎵 背景音乐：${this.state.settings.bgm ? '开' : '关'}</button>
+        <button class="big ghost" id="p-sfx" style="flex:1">🔔 音效：${this.state.settings.sfx ? '开' : '关'}</button>
+      </div>
+
+      <div style="font-size:12.5px;font-weight:800;color:#5b6b7c;margin:18px 0 8px">存档（换电脑/重装浏览器前先备份）</div>
+      <div class="row">
+        <button class="big ghost" id="p-backup" style="flex:1">💾 导出存档</button>
+        <button class="big ghost" id="p-restore" style="flex:1">📥 导入存档</button>
+      </div>
+
+      <div class="row" style="margin-top:16px">
+        <button class="big ghost" id="p-export" style="flex:1">导出学习报告</button>
+        <button class="big ghost" id="p-reset" style="flex:0 0 auto;padding:13px 18px;color:#b3182f">清空数据</button>
       </div>
     `, { wide: true });
 
     const p = el('panel');
     p.querySelector('#p-export').onclick = () => this.exportReport(days);
+    p.querySelector('#p-bgm').onclick = () => {
+      this.state.settings.bgm = !this.state.settings.bgm;
+      this.applySoundSettings();
+      this.save();
+      p.querySelector('#p-bgm').textContent = `🎵 背景音乐：${this.state.settings.bgm ? '开' : '关'}`;
+    };
+    p.querySelector('#p-sfx').onclick = () => {
+      this.state.settings.sfx = !this.state.settings.sfx;
+      this.applySoundSettings();
+      this.save();
+      p.querySelector('#p-sfx').textContent = `🔔 音效：${this.state.settings.sfx ? '开' : '关'}`;
+      if (this.state.settings.sfx) audio.sfx('correct');
+    };
+    p.querySelector('#p-backup').onclick = () => this.backupSave();
+    p.querySelector('#p-restore').onclick = () => this.restoreSave();
     p.querySelector('#p-reset').onclick = () => {
       if (!confirm('确定清空所有学习记录吗？星星、宠物等级也会清零，不能恢复。')) return;
       localStorage.removeItem(SAVE_KEY);
       location.reload();
     };
+  }
+
+  // ---------- 声音设置 ----------
+  applySoundSettings() {
+    audio.sfxOn = !!this.state.settings.sfx;
+    if (this.state.settings.bgm) audio.bgmStart();
+    else audio.bgmStop();
+  }
+
+  // ---------- 存档备份 ----------
+  backupSave() {
+    const data = JSON.stringify(this.state, null, 2);
+    const blob = new Blob([data], { type: 'application/json;charset=utf-8' });
+    const a = document.createElement('a');
+    a.href = URL.createObjectURL(blob);
+    a.download = `英语冒险岛_存档_${todayKey()}.json`;
+    a.click();
+    setTimeout(() => URL.revokeObjectURL(a.href), 3000);
+    ui.toast('存档已导出，收好这个 json 文件');
+  }
+
+  restoreSave() {
+    const inp = document.createElement('input');
+    inp.type = 'file';
+    inp.accept = '.json,application/json';
+    inp.onchange = () => {
+      const f = inp.files && inp.files[0];
+      if (!f) return;
+      const fr = new FileReader();
+      fr.onload = () => {
+        try {
+          const s = JSON.parse(String(fr.result));
+          if (!s || typeof s !== 'object' || !s.learned) throw new Error('格式不对');
+          localStorage.setItem(SAVE_KEY, JSON.stringify(s));
+          ui.toast('存档已导入，正在重新加载…');
+          setTimeout(() => location.reload(), 800);
+        } catch (e) {
+          ui.toast('这个文件不是有效的存档');
+        }
+      };
+      fr.readAsText(f);
+    };
+    inp.click();
   }
 
   exportReport(days) {
@@ -390,13 +478,23 @@ export class Game {
     days.forEach(x => lines.push(`${x.k}  学词 ${x.n} 个  时长 ${fmtTime(x.ms / 1000)}`));
     lines.push('');
     lines.push('== 累计 ==');
-    lines.push(`已学会：${learned.length} / ${ALL_WORDS.length} 词`);
+    lines.push(`已学会：${learned.length} / ${TOTAL_COUNT} 词`);
     lines.push(`总时长：${fmtTime(this.state.totalMs / 1000)}`);
     lines.push('');
-    lines.push('== 每个单元 ==');
-    UNITS.forEach(u => {
-      const n = u.words.filter(w => this.state.learned[w.en]).length;
-      lines.push(`${u.title}：${n}/${u.words.length}`);
+    lines.push('== 各学段进度 ==');
+    STAGES.forEach(s => {
+      let done = 0, total = 0;
+      s.units.forEach(u => {
+        const list = u.letters || u.words;
+        total += list.length;
+        done += list.filter(w => this.state.learned[w.en]).length;
+      });
+      lines.push(`${s.name}（${s.grade}）：${done}/${total}`);
+      s.units.forEach(u => {
+        const list = u.letters || u.words;
+        const n = list.filter(w => this.state.learned[w.en]).length;
+        lines.push(`    ${u.title}  ${n}/${list.length}`);
+      });
     });
     lines.push('');
     lines.push('== 需复习 ==');

@@ -81,6 +81,18 @@ export const ui = {
   showMic(v) {
     el('micwrap').classList.toggle('hidden', !v);
   },
+
+  /** 屏幕中央的大号答题反馈：正确 ✅ / 错误 ❌ */
+  feedback(ok, main, sub = '') {
+    const w = el('fbanner');
+    if (!w) return;
+    w.className = 'show ' + (ok ? 'ok' : 'bad');
+    w.innerHTML = `<div class="fb-ico">${ok ? '🎉' : '💪'}</div>
+      <div class="fb-main">${escapeHtml(main)}</div>
+      ${sub ? `<div class="fb-sub">${escapeHtml(sub)}</div>` : ''}`;
+    clearTimeout(this._fbT);
+    this._fbT = setTimeout(() => { w.className = 'hidden'; }, ok ? 1200 : 1400);
+  },
 };
 
 export function escapeHtml(s) {

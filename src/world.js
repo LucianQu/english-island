@@ -2,7 +2,7 @@
 //  3D 世界：海岛、海水、树、房子、码头、6 个单元石碑、小游戏摊位
 // ============================================================
 import * as THREE from 'three';
-import { UNITS } from './data.js';
+import { ISLAND_STAGES, STAGE_BY_ID } from './data.js';
 
 export const WATER_Y = -0.55;
 
@@ -43,35 +43,45 @@ export function emojiSprite(emoji, size = 320) {
 }
 
 export function labelSprite(title, sub, accent = '#ff8a3d') {
-  const W = 512, H = 200;
+  const W = 640, H = 250;
   const c = document.createElement('canvas');
   c.width = W; c.height = H;
   const ctx = c.getContext('2d');
 
-  const r = 44;
-  ctx.fillStyle = 'rgba(255,255,255,0.94)';
+  const r = 52;
+  ctx.fillStyle = 'rgba(255,255,255,0.95)';
   ctx.beginPath();
   ctx.roundRect(8, 8, W - 16, H - 16, r);
   ctx.fill();
-  ctx.lineWidth = 8;
+  ctx.lineWidth = 10;
   ctx.strokeStyle = accent;
   ctx.stroke();
 
   ctx.textAlign = 'center';
   ctx.fillStyle = '#1f2a37';
-  ctx.font = '900 62px "Microsoft YaHei","PingFang SC",sans-serif';
-  ctx.fillText(title, W / 2, 86);
+  let size = 92;
+  ctx.font = `900 ${size}px "Microsoft YaHei","PingFang SC",sans-serif`;
+  while (ctx.measureText(title).width > W - 70 && size > 44) {
+    size -= 4;
+    ctx.font = `900 ${size}px "Microsoft YaHei","PingFang SC",sans-serif`;
+  }
+  ctx.fillText(title, W / 2, sub ? 108 : 148);
   if (sub) {
-    ctx.fillStyle = '#5b6b7c';
-    ctx.font = '600 40px "Microsoft YaHei","PingFang SC",sans-serif';
-    ctx.fillText(sub, W / 2, 148);
+    ctx.fillStyle = '#4f6072';
+    let ss = 56;
+    ctx.font = `800 ${ss}px "Microsoft YaHei","PingFang SC",sans-serif`;
+    while (ctx.measureText(sub).width > W - 70 && ss > 30) {
+      ss -= 2;
+      ctx.font = `800 ${ss}px "Microsoft YaHei","PingFang SC",sans-serif`;
+    }
+    ctx.fillText(sub, W / 2, 196);
   }
   const tex = new THREE.CanvasTexture(c);
   tex.colorSpace = THREE.SRGBColorSpace;
   tex.anisotropy = 4;
   const mat = new THREE.SpriteMaterial({ map: tex, transparent: true, depthWrite: false });
   const sp = new THREE.Sprite(mat);
-  sp.scale.set(5.2, 2.03, 1);
+  sp.scale.set(6.4, 2.5, 1);
   return sp;
 }
 
@@ -301,8 +311,8 @@ export function buildWorld(scene, renderer) {
 
   // 6 座石碑的位置（先算好，树木要避开）
   const stationRadius = 17;
-  const stationSpots = UNITS.map((u, i) => {
-    const a = (i * Math.PI * 2) / UNITS.length;
+  const stationSpots = ISLAND_STAGES.map((u, i) => {
+    const a = (i * Math.PI * 2) / ISLAND_STAGES.length;
     const x = Math.cos(a) * stationRadius;
     const z = Math.sin(a) * stationRadius;
     return { x, z, y: groundY(x, z) };
@@ -384,7 +394,8 @@ export function buildWorld(scene, renderer) {
   const floats = [];   // 上下浮动的 sprite
   const pulses = [];   // 呼吸发光
 
-  UNITS.forEach((unit, i) => {
+  ISLAND_STAGES.forEach((sid, i) => {
+    const unit = STAGE_BY_ID[sid];
     const { x, z, y } = stationSpots[i];
 
     const g = new THREE.Group();
@@ -436,20 +447,21 @@ export function buildWorld(scene, renderer) {
     floats.push({ obj: icon, base: 4.3, amp: 0.22, speed: 1.5 + i * 0.1, phase: i * 1.7 });
 
     // 名牌
-    const label = labelSprite(unit.title.split('  ')[0], unit.zh, '#' + unit.color.toString(16).padStart(6, '0'));
-    label.position.y = 6.1;
+    const label = labelSprite(unit.name, unit.grade, '#' + unit.color.toString(16).padStart(6, '0'));
+    label.position.y = 5.2;
+    label.scale.set(5.8, 2.27, 1);
     g.add(label);
 
     island.add(g);
 
     interactables.push({
-      id: 'unit' + unit.id,
-      type: 'unit',
-      unitId: unit.id,
+      id: 'stage' + unit.id,
+      type: 'stage',
+      stageId: unit.id,
       pos: new THREE.Vector3(x, y, z),
       radius: 4.4,
-      title: `${unit.title}  ${unit.zh}`,
-      hint: `按 E 学习 Unit ${unit.id} · ${unit.zh}`,
+      title: `${unit.name}  ${unit.grade}`,
+      hint: `按 E 打开 ${unit.name} 学习地图`,
       root: g,
     });
   });
@@ -486,8 +498,8 @@ export function buildWorld(scene, renderer) {
     floats.push({ obj: ic, base: 3.0, amp: 0.24, speed: 1.7, phase: Math.random() * 6 });
 
     const lb = labelSprite(label, sub, '#' + color.toString(16).padStart(6, '0'));
-    lb.position.y = 4.7;
-    lb.scale.set(4.4, 1.72, 1);
+    lb.position.y = 4.9;
+    lb.scale.set(6.0, 2.34, 1);
     g.add(lb);
 
     island.add(g);
@@ -497,9 +509,13 @@ export function buildWorld(scene, renderer) {
     });
   }
 
+  // ---- 小游戏：3 个 3D 摊位 + 1 个游戏乐园大厅 ----
   miniSpot({ id: 'fishing', type: 'fishing', a: 0, r: 26.4, emoji: '🎣', label: '钓鱼台', sub: '说单词，钓上鱼', color: 0x3d8bfd });
+  miniSpot({ id: 'arcade',  type: 'arcade',  a: Math.PI * 0.42, r: 26.8, emoji: '🎮', label: '游戏乐园', sub: '13 个小游戏', color: 0xffa53d });
   miniSpot({ id: 'balloon', type: 'balloon', a: Math.PI * 0.83, r: 26.4, emoji: '🎈', label: '气球摊', sub: '喊出来就爆', color: 0xff5d73 });
-  miniSpot({ id: 'chess', type: 'chess', a: Math.PI * 1.17, r: 26.4, emoji: '⚫', label: '棋桌', sub: '五子棋对战', color: 0x8e7bff });
+  miniSpot({ id: 'chess',   type: 'chess',   a: Math.PI * 1.17, r: 26.4, emoji: '⚫', label: '棋桌', sub: '五子棋对战', color: 0x8e7bff });
+  miniSpot({ id: 'paint',   type: 'paint',   a: Math.PI * 1.55, r: 26.8, emoji: '🎨', label: '涂颜色', sub: '听颜色涂画', color: 0x35c17e });
+  miniSpot({ id: 'driver',  type: 'driver',  a: Math.PI * 1.80, r: 26.8, emoji: '🚗', label: '小司机', sub: '开小车学单词', color: 0x6f7cff });
 
   // 房子交互
   interactables.push({

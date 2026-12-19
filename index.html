@@ -20,11 +20,19 @@
       <div class="pill" title="碎片：用来升级宠物"><span>🧩</span><b id="v-frag">0</b></div>
       <div class="pill pet" title="宠物等级" id="pill-pet"><span id="v-pet-emoji">🐱</span><b id="v-pet">Lv.1</b></div>
       <div class="grow"></div>
+      <button class="icobtn wide" id="btn-map" title="学习地图（字母 → 六年级）">🗺️ <b>学习地图</b></button>
+      <button class="icobtn" id="btn-bgm" title="背景音乐开 / 关">🎵</button>
       <button class="icobtn" id="btn-mic" title="麦克风（口型魔法 + 跟读）">🎤</button>
       <button class="icobtn" id="btn-cam" title="摄像头">📷</button>
       <button class="icobtn" id="btn-pet" title="宠物 / 养成">🐾</button>
       <button class="icobtn" id="btn-parent" title="家长中心">📊</button>
       <button class="icobtn" id="btn-help" title="帮助">❓</button>
+    </div>
+
+    <div id="fbanner" class="hidden">
+      <div class="fb-ico" id="fb-ico">✅</div>
+      <div class="fb-main" id="fb-main"></div>
+      <div class="fb-sub" id="fb-sub"></div>
     </div>
 
     <div id="hint" class="hidden"></div>
@@ -44,9 +52,12 @@
     </div>
 
     <div id="bottombar">
-      <span class="kbd">W A S D</span> 走动
-      <span class="sep">·</span> 点击地面也能走
-      <span class="sep">·</span> 走到发光石碑前按 <span class="kbd">E</span> 学习
+      <div class="bb-row">
+        <span class="kbd">W A S D</span><span class="bb-t">走动</span>
+        <span class="sep">·</span><span class="bb-t">点地面也能走</span>
+        <span class="sep">·</span><span class="bb-t">走到发光建筑前按</span> <span class="kbd">E</span><span class="bb-t">打开</span>
+      </div>
+      <div class="bb-row bb-hint">🎮 游戏乐园里有 13 个小游戏 · 🎣 钓鱼台 · 🎈 气球摊 · ⚫ 棋桌 · 🏛️ 6 座学段石碑</div>
     </div>
   </div>
 
@@ -59,7 +70,7 @@
     <div class="start-card">
       <div class="logo">🏝️</div>
       <h1>英语冒险岛</h1>
-      <p class="sub">人教版三年级上册 · 6 个单元 · 边走边学</p>
+      <p class="sub">字母 → 六年级 · 400+ 词 · 6 座学段岛 · 16 个小游戏</p>
       <div class="roles">
         <button class="role" data-gender="boy">
           <span class="face">🧒</span><span>小男孩</span><small>小黄帽 · 红领巾 · 背带裤</small>

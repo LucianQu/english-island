@@ -296,6 +296,27 @@ function bindHud() {
   el('btn-pet').onclick = () => game.openPet();
   el('btn-parent').onclick = () => game.openParent();
   el('btn-help').onclick = () => game.openHelp();
+
+  // 学习地图（字母 → 六年级）
+  el('btn-map').onclick = () => {
+    audio.sfx('tap');
+    game.openInteractable({ type: 'stage', stageId: game.state.lastStage || 'abc' });
+  };
+
+  // 背景音乐开关
+  const bgmBtn = el('btn-bgm');
+  const paintBgm = () => {
+    bgmBtn.classList.toggle('on', !!game.state.settings.bgm);
+    bgmBtn.classList.toggle('off', !game.state.settings.bgm);
+    bgmBtn.title = game.state.settings.bgm ? '背景音乐：开（点一下关掉）' : '背景音乐：关（点一下打开）';
+  };
+  paintBgm();
+  bgmBtn.onclick = () => {
+    game.state.settings.bgm = !game.state.settings.bgm;
+    game.applySoundSettings();
+    game.save();
+    paintBgm();
+  };
 }
 
 // ============================================================
@@ -477,6 +498,13 @@ function bootStartScreen() {
     game.state.gender = gender;
     game.state.name = name;
     game.save();
+
+    // 用户手势里启动音频（浏览器要求），主界面音乐从这里开始
+    try {
+      game.applySoundSettings();
+      if (game.state.settings.bgm) audio.bgmStart();
+    } catch (e) { console.warn(e); }
+
     el('start').style.display = 'none';
     msg.textContent = '';
     try {

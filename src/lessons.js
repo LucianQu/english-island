@@ -1,77 +1,109 @@
 // ============================================================
-//  学习模块：单元菜单 / 看图选词 / 听音选图 / 拼写 / 跟读 / 情景对话
+//  学习模块：单元菜单 / 单词四玩法 / 字母三玩法 / 情景对话
+//  反馈统一走：音效 → 中文语音（正确/错误 + 鼓励）→ 英文发音
 // ============================================================
 import { audio } from './audio.js';
 import { ui, escapeHtml, el } from './ui.js';
-import { UNIT_BY_ID, ALL_WORDS, shuffle, pickN, PRAISE, PRAISE_ZH, DIALOGUES } from './data.js';
+import {
+  UNIT_BY_ID, STAGE_BY_ID, ALL_WORDS, shuffle, pickN,
+  PRAISE, PRAISE_ZH, WRONG_ZH, DIALOGUES,
+} from './data.js';
 
-const MODES = {
+const WORD_MODES = {
   pic:   { emo: '🖼️', t: '看图选词', d: '看图片，选出正确的英语单词' },
   audio: { emo: '🔊', t: '听音选图', d: '听发音，选出对应的图片' },
   spell: { emo: '⌨️', t: '拼写单词', d: '用字母把单词拼出来' },
-  speak: { emo: '🎤', t: '跟读发音', d: '对着麦克风读，AI 给你打分' },
-  chat:  { emo: '💬', t: '情景对话', d: '和宠物用英语聊几句' },
+  speak: { emo: '🎤', t: '跟读发音', d: '对着麦克风读，给你打分' },
+};
+
+const LETTER_MODES = {
+  letteraudio: { emo: '🔊', t: '听音选字母', d: '听发音，点出对应的字母' },
+  lettercase:  { emo: '🔤', t: '大小写配对', d: '看到大写，找出小写' },
+  letterword:  { emo: '🌟', t: '字母音 + 例词', d: '学字母在单词里的发音' },
 };
 
 const ALPHABET = 'abcdefghijklmnopqrstuvwxyz'.split('');
 
+function praiseZh() { return PRAISE_ZH[Math.floor(Math.random() * PRAISE_ZH.length)]; }
+function wrongZh() { return WRONG_ZH[Math.floor(Math.random() * WRONG_ZH.length)]; }
+
 // ---------------- 单元菜单 ----------------
 export function showUnitMenu(game, unitId) {
   const unit = UNIT_BY_ID[unitId];
-  const done = unit.words.filter(w => game.state.learned[w.en]).length;
-  const pct = Math.round((done / unit.words.length) * 100);
+  if (!unit) return;
+  const stage = STAGE_BY_ID[unit.stageId];
+  const list = unit.letters || unit.words;
+  const done = list.filter(w => game.state.learned[w.en]).length;
+  const pct = Math.round((done / list.length) * 100);
+  const isLetter = !!unit.letters;
+  const modes = isLetter ? LETTER_MODES : WORD_MODES;
+  const keys = Object.keys(modes);
 
   const html = `
     <button class="close" data-close>✕</button>
-    <h2>${unit.icon} ${escapeHtml(unit.title)}</h2>
-    <p class="lead">${escapeHtml(unit.zh)} · 共 ${unit.words.length} 个单词 · 已掌握 <b>${done}</b> 个</p>
-    <div class="qprog" style="margin-bottom:16px">
+    <div class="unit-head">
+      <div class="u-icon">${unit.icon}</div>
+      <div>
+        <h2 style="margin:0">${escapeHtml(unit.title)}</h2>
+        <div class="u-sub">${stage ? escapeHtml(stage.name) + ' · ' : ''}${escapeHtml(unit.zh)} · 共 ${list.length} 个${isLetter ? '字母' : '单词'} · 已掌握 <b>${done}</b></div>
+      </div>
+    </div>
+    <div class="qprog" style="margin:14px 0 18px">
       <div class="bar" style="width:100%"><i style="width:${pct}%"></i></div>
     </div>
     <div class="grid2" id="mode-list"></div>
-    <div style="margin-top:14px" id="word-chips"></div>
+    <div class="mode-chat-wrap" id="chat-wrap"></div>
+    <div class="chips-title">本单元${isLetter ? '字母' : '单词'}</div>
+    <div id="word-chips"></div>
   `;
   const panel = ui.open(html);
 
-  const list = panel.querySelector('#mode-list');
-  ['pic', 'audio', 'spell', 'speak'].forEach(m => {
+  const listEl = panel.querySelector('#mode-list');
+  keys.forEach(m => {
     const b = document.createElement('button');
     b.className = 'mode';
-    b.innerHTML = `<span class="em">${MODES[m].emo}</span>
-      <span><span class="t">${MODES[m].t}</span><span class="d">${MODES[m].d}</span></span>`;
-    b.onclick = () => { audio.stopSpeak(); startLesson(game, unitId, m); };
-    list.appendChild(b);
+    b.innerHTML = `<span class="em">${modes[m].emo}</span>
+      <span><span class="t">${modes[m].t}</span><span class="d">${modes[m].d}</span></span>`;
+    b.onclick = () => { audio.stopSpeak(); audio.sfx('tap'); startLesson(game, unitId, m); };
+    listEl.appendChild(b);
   });
 
-  const chat = document.createElement('button');
-  chat.className = 'mode';
-  chat.style.marginTop = '10px';
-  chat.style.width = '100%';
-  chat.innerHTML = `<span class="em">${MODES.chat.emo}</span>
-    <span><span class="t">${MODES.chat.t}</span><span class="d">${MODES.chat.d}</span></span>`;
-  chat.onclick = () => { audio.stopSpeak(); startDialogue(game, unitId); };
-  panel.appendChild(chat);
+  // 情景对话（按学段）
+  const script = DIALOGUES[unit.stageId];
+  if (script) {
+    const wrap = panel.querySelector('#chat-wrap');
+    const chat = document.createElement('button');
+    chat.className = 'mode wide-mode';
+    chat.innerHTML = `<span class="em">💬</span>
+      <span><span class="t">情景对话</span><span class="d">和宠物用英语聊 ${script.length} 句</span></span>`;
+    chat.onclick = () => { audio.stopSpeak(); audio.sfx('tap'); startDialogue(game, unit.stageId); };
+    wrap.appendChild(chat);
+  }
 
   const chips = panel.querySelector('#word-chips');
-  chips.innerHTML = `<div style="font-size:12px;font-weight:800;color:#5b6b7c;margin-bottom:8px">本单元单词</div>` +
-    unit.words.map(w => {
-      const ok = game.state.learned[w.en];
-      return `<span class="tag" style="background:${ok ? '#e6fbf0' : '#f2f5f8'};color:${ok ? '#0f7a48' : '#5b6b7c'}">${w.emoji} ${escapeHtml(w.en)}</span>`;
-    }).join('');
+  chips.innerHTML = list.map(w => {
+    const ok = game.state.learned[w.en];
+    const label = isLetter ? `${w.en} ${w.lower}` : w.en;
+    return `<span class="tag" style="background:${ok ? '#e6fbf0' : '#f2f5f8'};color:${ok ? '#0f7a48' : '#5b6b7c'}">${w.emoji} ${escapeHtml(label)}</span>`;
+  }).join('');
 }
 
 // ---------------- 通用练习 ----------------
 export function startLesson(game, unitId, mode) {
   const unit = UNIT_BY_ID[unitId];
-  const asked = shuffle(unit.words).slice(0, Math.min(8, unit.words.length));
+  if (!unit) return;
+  const isLetter = !!unit.letters;
+  const pool = isLetter ? unit.letters : unit.words;
+  const asked = shuffle(pool).slice(0, Math.min(8, pool.length));
   const ctx = { i: 0, right: 0, stars: 0, frags: 0, locked: false };
 
   const panel = ui.open('', { wide: mode === 'spell' });
+  const modeInfo = (isLetter ? LETTER_MODES : WORD_MODES)[mode] || { t: '练习' };
 
   function head() {
     const pct = Math.round((ctx.i / asked.length) * 100);
     return `<div class="qhead">
-      <div class="qprog">${unit.icon} Unit ${unit.id} · ${MODES[mode].t}
+      <div class="qprog">${unit.icon} ${escapeHtml(modeInfo.t)}
         <div class="bar"><i style="width:${pct}%"></i></div>
       </div>
       <div class="qprog">${Math.min(ctx.i + 1, asked.length)} / ${asked.length}</div>
@@ -80,8 +112,36 @@ export function startLesson(game, unitId, mode) {
 
   function wrongPool(word) {
     const same = unit.words.filter(w => w.en !== word.en);
-    const others = ALL_WORDS.filter(w => w.unit !== unit.id && w.en !== word.en);
-    return [...same, ...pickN(others, 6)];
+    const stageWords = unit.stageId && STAGE_BY_ID[unit.stageId]
+      ? STAGE_BY_ID[unit.stageId].units.flatMap(u => u.words || [])
+      : [];
+    const others = stageWords.concat(ALL_WORDS).filter(w => w.en !== word.en && !same.some(s => s.en === w.en));
+    return [...same, ...pickN(others, 8)];
+  }
+
+  function letterWrongPool(word) {
+    const same = unit.letters.filter(w => w.en !== word.en);
+    const all = STAGE_BY_ID.abc.units.flatMap(u => u.letters);
+    return [...same, ...pickN(all.filter(l => l.en !== word.en), 6)];
+  }
+
+  // -------- 反馈：音效 + 中文语音 + 英文发音 + 大横幅 --------
+  function respond(ok, w) {
+    const r = game.award(ok, w, mode);
+    if (ok) {
+      audio.sfx('correct');
+      ui.feedback(true, '正确！', `${w.en}${w.word ? ' · ' + w.word : ''} = ${w.zh}`);
+      audio.sayZhShort('正确！' + praiseZh()).then(() => {
+        audio.speak(isLetter ? (w.word || w.en) : w.en, { rate: 0.8 });
+      });
+    } else {
+      audio.sfx('wrong');
+      ui.feedback(false, '再想一想', `正确答案：${w.en} = ${w.zh}`);
+      audio.sayZhShort(wrongZh()).then(() => {
+        audio.speak(isLetter ? (w.word || w.en) : w.en, { rate: 0.72 });
+      });
+    }
+    return r;
   }
 
   function render() {
@@ -109,7 +169,7 @@ export function startLesson(game, unitId, mode) {
         </div>`;
     } else if (mode === 'spell') {
       const letters = w.en.replace(/ /g, '').split('');
-      const pool = shuffle([...letters, ...pickN(ALPHABET, 4)]);
+      const pool2 = shuffle([...letters, ...pickN(ALPHABET, 4)]);
       body = `
         <div class="qcard">
           <div class="qemoji">${w.emoji}</div>
@@ -121,10 +181,42 @@ export function startLesson(game, unitId, mode) {
             : `<div class="slot"></div>`).join('')}
         </div>
         <div class="letters" id="letters">
-          ${pool.map((ch, i) => `<button class="letter" data-i="${i}" data-ch="${ch}">${ch.toUpperCase()}</button>`).join('')}
+          ${pool2.map((ch, i) => `<button class="letter" data-i="${i}" data-ch="${ch}">${ch.toUpperCase()}</button>`).join('')}
         </div>
         <div class="row" style="margin-top:14px">
-          <button class="big ghost" id="clear" style="flex:1;font-size:14px;padding:12px">重来</button>
+          <button class="big ghost" id="clear" style="flex:1">重来</button>
+        </div>`;
+    } else if (mode === 'lettersound' || mode === 'letteraudio') {
+      const opts = shuffle([w, ...pickN(letterWrongPool(w), 3)]);
+      body = `
+        <div class="qcard">
+          <div class="big-letter">🎧</div>
+          <div class="qzh" style="margin-top:8px">听发音，是哪个字母？</div>
+          <button class="qspeaker" id="replay">🔊 再听一次</button>
+        </div>
+        <div class="opts letter-opts" id="opts">
+          ${opts.map(o => `<button class="opt glyph" data-en="${escapeHtml(o.en)}">${o.en}</button>`).join('')}
+        </div>`;
+    } else if (mode === 'lettercase') {
+      const opts = shuffle([w, ...pickN(letterWrongPool(w), 3)]);
+      body = `
+        <div class="qcard">
+          <div class="big-letter">${w.en}</div>
+          <div class="qzh">它的小写朋友是哪一个？</div>
+        </div>
+        <div class="opts letter-opts" id="opts">
+          ${opts.map(o => `<button class="opt glyph" data-en="${escapeHtml(o.en)}">${o.lower}</button>`).join('')}
+        </div>`;
+    } else if (mode === 'letterword') {
+      const opts = shuffle([w, ...pickN(letterWrongPool(w), 3)]);
+      body = `
+        <div class="qcard">
+          <div class="big-letter">${w.en}${w.lower}</div>
+          <div class="qzh">${w.en} says /${w.sound}/ · 哪个单词以它开头？</div>
+          <button class="qspeaker" id="replay">🔊 听一听</button>
+        </div>
+        <div class="opts" id="opts">
+          ${opts.map(o => `<button class="opt emoji" data-en="${escapeHtml(o.en)}">${o.wordEmoji}</button>`).join('')}
         </div>`;
     } else {
       const on = audio.micReady;
@@ -141,7 +233,7 @@ export function startLesson(game, unitId, mode) {
         </div>
         <div class="heard" id="heard">还没开始</div>
         <div class="row" style="margin-top:12px">
-          <button class="big ghost" id="skip" style="flex:1;font-size:14px;padding:12px">我听过了，下一题</button>
+          <button class="big ghost" id="skip" style="flex:1">我听过了，下一题</button>
         </div>`;
     }
 
@@ -152,28 +244,21 @@ export function startLesson(game, unitId, mode) {
   function bind(w) {
     const fb = panel.querySelector('#fb');
 
-    const finish = (ok, extra = '') => {
+    const finish = (ok) => {
       if (ctx.locked) return;
       ctx.locked = true;
-      if (ok) {
-        ctx.right++;
-        const r = game.award(true, w, mode);
-        ctx.stars += r.stars;
-        ctx.frags += r.frags;
-        fb.innerHTML = `<div class="feedback ok">✅ 太棒了！ ${PRAISE[Math.floor(Math.random() * PRAISE.length)]}
-          <span class="ex">${escapeHtml(w.en)} = ${escapeHtml(w.zh)} 　+${r.stars}⭐ +${r.frags}🧩</span></div>`;
-        audio.speak(w.en, { rate: 0.8 });
-      } else {
-        game.award(false, w, mode);
-        fb.innerHTML = `<div class="feedback no">再听一次哦～<span class="ex">正确答案：${escapeHtml(w.en)} = ${escapeHtml(w.zh)}</span></div>`;
-        audio.speak(w.en, { rate: 0.72 });
-      }
+      const r = respond(ok, w);
+      ctx.stars += r.stars;
+      ctx.frags += r.frags;
+      if (ok) ctx.right++;
+      if (fb) fb.innerHTML = '';
       game.save();
       game.syncHud();
-      setTimeout(() => { ctx.i++; render(); }, ok ? 1100 : 1700);
+      setTimeout(() => { ctx.i++; render(); }, ok ? 1900 : 2100);
     };
 
-    if (mode === 'pic' || mode === 'audio') {
+    if (mode === 'pic' || mode === 'audio' || mode === 'letteraudio' ||
+        mode === 'lettercase' || mode === 'letterword') {
       panel.querySelectorAll('#opts .opt').forEach(btn => {
         btn.onclick = () => {
           if (ctx.locked) return;
@@ -189,10 +274,21 @@ export function startLesson(game, unitId, mode) {
         };
       });
       const replay = panel.querySelector('#replay');
-      if (replay) replay.onclick = () => audio.speak(w.en, { rate: 0.72 });
-      if (mode === 'audio') {
-        setTimeout(() => audio.speak(w.en, { rate: 0.72 }), 260);
+      if (replay) {
+        replay.onclick = () => {
+          audio.sfx('tap');
+          if (mode === 'letterword') audio.speak(`${w.en} says /${w.sound}/, ${w.word}`, { rate: 0.7 });
+          else audio.speak(mode === 'letteraudio' || mode === 'lettercase' ? w.en : w.en, { rate: 0.72 });
+        };
       }
+      // 自动出题音
+      const auto = () => {
+        if (mode === 'audio') audio.speak(w.en, { rate: 0.72 });
+        else if (mode === 'letteraudio') audio.speak(w.en, { rate: 0.62 });
+        else if (mode === 'letterword') audio.speak(`${w.en} says /${w.sound}/, ${w.word}`, { rate: 0.68 });
+      };
+      setTimeout(auto, 280);
+
     } else if (mode === 'spell') {
       const slots = panel.querySelector('#slots');
       const slotEls = Array.from(slots.querySelectorAll('.slot:not(.space)'));
@@ -213,15 +309,15 @@ export function startLesson(game, unitId, mode) {
           if (btn.classList.contains('used')) return;
           if (btn.dataset.ch !== answer[filled]) {
             btn.classList.add('wrong');
-            setTimeout(() => btn.classList.remove('wrong'), 400);
+            audio.sfx('wrong');
+            setTimeout(() => btn.classList.remove('wrong'), 420);
             return;
           }
+          audio.sfx('tap');
           btn.classList.add('used');
           filled++;
           sync();
-          if (filled === answer.length) {
-            setTimeout(() => finish(true), 200);
-          }
+          if (filled === answer.length) setTimeout(() => finish(true), 220);
         };
       });
 
@@ -232,7 +328,7 @@ export function startLesson(game, unitId, mode) {
         panel.querySelectorAll('#letters .letter').forEach(b => b.classList.remove('used'));
       };
       slotEls.forEach(s => s.textContent = '');
-      setTimeout(() => audio.speak(w.en, { rate: 0.8 }), 200);
+      setTimeout(() => audio.speak(w.en, { rate: 0.8 }), 240);
 
     } else {
       const micbtn = panel.querySelector('#micbtn');
@@ -290,7 +386,7 @@ export function startLesson(game, unitId, mode) {
           <div style="margin-top:6px" class="${stars >= 2 ? 'res-ok' : stars === 1 ? 'res-meh' : 'res-no'}">
             ${'⭐'.repeat(Math.max(1, stars))}${stars >= 2 ? ' 说得不错！' : ' 再清楚一点试试'}
           </div>`;
-        finish(stars >= 1, 'speak');
+        finish(stars >= 1);
       };
     }
   }
@@ -300,29 +396,28 @@ export function startLesson(game, unitId, mode) {
     const medal = pct >= 90 ? '🏆' : pct >= 70 ? '🥈' : pct >= 50 ? '🥉' : '🌱';
     panel.innerHTML = `
       <button class="close" data-close>✕</button>
-      <div style="text-align:center;padding:8px 0 4px">
-        <div style="font-size:64px;line-height:1">${medal}</div>
-        <h2 style="margin:8px 0 2px">练完啦！</h2>
+      <div class="arc-end">
+        <div class="arc-medal">${medal}</div>
+        <h2>练完啦！</h2>
         <p class="lead">答对 <b>${ctx.right}</b> / ${asked.length} 题 · 正确率 ${pct}%</p>
-        <div class="statgrid" style="grid-template-columns:1fr 1fr;margin:16px 0">
+        <div class="statgrid" style="grid-template-columns:1fr 1fr">
           <div class="stat"><div class="s-v">+${ctx.stars}⭐</div><div class="s-k">星星</div></div>
           <div class="stat"><div class="s-v">+${ctx.frags}🧩</div><div class="s-k">碎片</div></div>
         </div>
-        <button class="big" id="again" style="margin-bottom:10px">再来一轮</button>
+        <button class="big" id="again" style="margin:14px 0 10px">再来一轮</button>
         <button class="big ghost" data-close>回岛上去</button>
       </div>`;
     panel.querySelector('#again').onclick = () => startLesson(game, unitId, mode);
-    if (pct >= 70) game.maybePraise();
+    if (pct >= 70) { audio.sfx('win'); game.maybePraise(); }
   }
 
   render();
 }
 
 // ---------------- 情景对话 ----------------
-export function startDialogue(game, unitId) {
-  const script = DIALOGUES[unitId] || DIALOGUES[1];
+export function startDialogue(game, stageId) {
+  const script = DIALOGUES[stageId] || DIALOGUES.g1;
   const ctx = { i: 0, ok: 0, tries: 0 };
-
   const panel = ui.open('', { wide: false });
 
   function render() {
@@ -331,17 +426,17 @@ export function startDialogue(game, unitId) {
     panel.innerHTML = `
       <button class="close" data-close>✕</button>
       <div class="qhead">
-        <div class="qprog">💬 情景对话 · Unit ${unitId}</div>
+        <div class="qprog">💬 情景对话
+          <div class="bar"><i style="width:${(ctx.i / script.length) * 100}%"></i></div>
+        </div>
         <div class="qprog">${ctx.i + 1} / ${script.length}</div>
       </div>
-      <div class="qcard" style="text-align:left;background:linear-gradient(160deg,#fffdf5,#fff6e3);border-color:#ffe2b0">
-        <div style="display:flex;gap:12px;align-items:flex-start">
-          <div style="font-size:40px;line-height:1">${game.petStage().emoji}</div>
-          <div style="flex:1">
-            <div class="qword" style="font-size:22px;margin:0 0 4px">${escapeHtml(turn.ask)}</div>
-            <div class="qzh" style="text-align:left">${escapeHtml(turn.zh)}</div>
-            <button class="qspeaker" id="replay" style="margin-top:10px">🔊 再听一次</button>
-          </div>
+      <div class="qcard talk">
+        <div class="talk-pet">${game.petStage().emoji}</div>
+        <div class="talk-body">
+          <div class="qword" style="margin:0 0 4px">${escapeHtml(turn.ask)}</div>
+          <div class="qzh" style="text-align:left">${escapeHtml(turn.zh)}</div>
+          <button class="qspeaker" id="replay" style="margin-top:10px">🔊 再听一次</button>
         </div>
       </div>
       <div class="micbig">
@@ -350,8 +445,8 @@ export function startDialogue(game, unitId) {
       </div>
       <div class="heard" id="heard">提示：${escapeHtml(turn.hint)}</div>
       <div class="row" style="margin-top:12px">
-        <button class="big ghost" id="hintbtn" style="flex:1;font-size:14px;padding:12px">看答案</button>
-        <button class="big ghost" id="nextbtn" style="flex:1;font-size:14px;padding:12px">下一句</button>
+        <button class="big ghost" id="hintbtn" style="flex:1">看答案</button>
+        <button class="big ghost" id="nextbtn" style="flex:1">下一句</button>
       </div>`;
 
     const micbtn = panel.querySelector('#micbtn');
@@ -359,7 +454,7 @@ export function startDialogue(game, unitId) {
     const tip = panel.querySelector('#mictip');
 
     panel.querySelector('#replay').onclick = () => audio.speak(turn.ask, { rate: 0.78 });
-    setTimeout(() => game.say(turn.ask, turn.zh, { rate: 0.78 }), 200);
+    setTimeout(() => game.say(turn.ask, turn.zh, { rate: 0.78 }), 220);
 
     panel.querySelector('#hintbtn').onclick = () => {
       heard.innerHTML = `可以说：<b>${escapeHtml(turn.hint)}</b>`;
@@ -388,20 +483,23 @@ export function startDialogue(game, unitId) {
       const said = (res.transcript || '').toLowerCase();
       const hit = turn.keys.some(k => said.includes(k));
       if (hit) {
-        const r = game.award(true, { en: turn.hint, zh: '对话', unit: unitId }, 'chat');
+        game.award(true, { en: turn.hint, zh: '对话', unit: stageId }, 'chat');
         ctx.ok++;
+        audio.sfx('correct');
+        ui.feedback(true, '说得好！', '');
+        audio.sayZhShort('正确！' + praiseZh());
         heard.innerHTML = `我听到：<b>${escapeHtml(res.transcript)}</b>
-          <div style="margin-top:6px" class="res-ok">✅ 回答得真好！ +${r.stars}⭐ +${r.frags}🧩</div>`;
-        game.say('Great! ' + turn.hint, '', { rate: 0.8 });
+          <div style="margin-top:6px" class="res-ok">✅ 回答得真好！</div>`;
         game.save(); game.syncHud();
-        setTimeout(() => { ctx.i++; render(); }, 1400);
+        setTimeout(() => { ctx.i++; render(); }, 1600);
       } else {
         ctx.tries++;
+        audio.sfx('wrong');
+        ui.feedback(false, '再试一次', `可以说：${turn.hint}`);
+        audio.sayZhShort(wrongZh());
         heard.innerHTML = `我听到：<b>${escapeHtml(res.transcript)}</b>
           <div style="margin-top:6px" class="res-meh">差一点点，试试这样说：${escapeHtml(turn.hint)}</div>`;
-        if (ctx.tries >= 2) {
-          tip.textContent = '没关系，跟着读一遍就很好啦';
-        }
+        if (ctx.tries >= 2) tip.textContent = '没关系，跟着读一遍就很好啦';
       }
     };
   }
@@ -409,11 +507,11 @@ export function startDialogue(game, unitId) {
   function summary() {
     panel.innerHTML = `
       <button class="close" data-close>✕</button>
-      <div style="text-align:center;padding:8px 0">
-        <div style="font-size:60px">💬</div>
-        <h2 style="margin:8px 0 2px">对话结束！</h2>
+      <div class="arc-end">
+        <div class="arc-medal">💬</div>
+        <h2>对话结束！</h2>
         <p class="lead">成功回答 ${ctx.ok} / ${script.length} 句</p>
-        <button class="big" data-close style="margin-top:10px">回岛上去</button>
+        <button class="big" data-close style="margin-top:14px">回岛上去</button>
       </div>`;
   }
 

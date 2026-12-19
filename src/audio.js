@@ -61,6 +61,17 @@ export class AudioKit {
       this._loadVoices();
       window.speechSynthesis.addEventListener?.('voiceschanged', () => this._loadVoices());
     }
+
+    // ---- 音效 / 背景音乐（独立于麦克风的 AudioContext）----
+    this.ac = null;
+    this.master = null;
+    this.bgmGain = null;
+    this.bgmOn = false;
+    this.bgmVol = 0.13;
+    this._bgmTimer = null;
+    this._bgmNext = 0;
+    this._bgmStep = 0;
+    this.sfxOn = true;
   }
 
   // ---------------- 语音合成 ----------------
@@ -305,6 +316,200 @@ export class AudioKit {
     const charScore = 1 - d / Math.max(t.length, h.length);
 
     return Math.max(0, Math.min(1, Math.max(charScore * 0.92, wordScore)));
+  }
+
+  // ============================================================
+  //  音效（全部用 Web Audio 现场合成，不需要任何音频文件）
+  // ============================================================
+  _ac() {
+    if (!this.ac) {
+      const AC = window.AudioContext || window.webkitAudioContext;
+      if (!AC) return null;
+      this.ac = new AC();
+      this.master = this.ac.createGain();
+      this.master.gain.value = 0.9;
+      this.master.connect(this.ac.destination);
+      this.bgmGain = this.ac.createGain();
+      this.bgmGain.gain.value = 0.0001;
+      this.bgmGain.connect(this.master);
+    }
+    if (this.ac.state === 'suspended') { this.ac.resume().catch(() => {}); }
+    return this.ac;
+  }
+
+  tone({ freq = 440, dur = 0.18, type = 'sine', gain = 0.16, at = 0, slide = null, dest = null } = {}) {
+    const ac = this._ac();
+    if (!ac) return;
+    const t0 = ac.currentTime + at;
+    const o = ac.createOscillator();
+    const g = ac.createGain();
+    o.type = type;
+    o.frequency.setValueAtTime(freq, t0);
+    if (slide) o.frequency.exponentialRampToValueAtTime(Math.max(40, slide), t0 + dur);
+    g.gain.setValueAtTime(0.0001, t0);
+    g.gain.linearRampToValueAtTime(gain, t0 + 0.012);
+    g.gain.exponentialRampToValueAtTime(0.0001, t0 + dur);
+    o.connect(g);
+    g.connect(dest || this.master);
+    o.start(t0);
+    o.stop(t0 + dur + 0.03);
+  }
+
+  /** name: correct | wrong | star | pop | win | levelup | tap | coin | unlock */
+  sfx(name) {
+    if (!this.sfxOn) return;
+    const t = (f, o) => this.tone(Object.assign({ freq: f }, o));
+    switch (name) {
+      case 'correct': // 上行三音 + 闪一下
+        t(523.25, { dur: 0.2, type: 'triangle', gain: 0.15, at: 0 });
+        t(659.25, { dur: 0.2, type: 'triangle', gain: 0.15, at: 0.075 });
+        t(783.99, { dur: 0.26, type: 'triangle', gain: 0.15, at: 0.15 });
+        t(1567.98, { dur: 0.34, type: 'sine', gain: 0.06, at: 0.23 });
+        break;
+      case 'wrong': // 柔和下行两音，不吓人
+        t(349.23, { dur: 0.16, type: 'sine', gain: 0.12, at: 0 });
+        t(261.63, { dur: 0.3, type: 'sine', gain: 0.12, at: 0.14 });
+        break;
+      case 'star':
+        t(1046.5, { dur: 0.12, type: 'sine', gain: 0.1, at: 0 });
+        t(1318.5, { dur: 0.2, type: 'sine', gain: 0.09, at: 0.08 });
+        break;
+      case 'pop':
+        t(880, { dur: 0.1, type: 'square', gain: 0.07, slide: 220 });
+        t(150, { dur: 0.12, type: 'sine', gain: 0.1, at: 0.01 });
+        break;
+      case 'win':
+        [523.25, 659.25, 783.99, 1046.5, 1318.5].forEach((f, i) =>
+          t(f, { dur: 0.34, type: 'triangle', gain: 0.13, at: i * 0.105 }));
+        break;
+      case 'levelup':
+        [392, 523.25, 659.25, 783.99, 1046.5].forEach((f, i) =>
+          t(f, { dur: 0.4, type: 'sine', gain: 0.12, at: i * 0.1 }));
+        break;
+      case 'unlock':
+        t(659.25, { dur: 0.14, type: 'triangle', gain: 0.12 });
+        t(987.77, { dur: 0.22, type: 'triangle', gain: 0.1, at: 0.1 });
+        break;
+      case 'coin':
+        t(1318.5, { dur: 0.08, type: 'square', gain: 0.05 });
+        t(1760, { dur: 0.14, type: 'square', gain: 0.04, at: 0.06 });
+        break;
+      case 'tap':
+      default:
+        t(720, { dur: 0.06, type: 'triangle', gain: 0.05 });
+    }
+  }
+
+  // ============================================================
+  //  背景音乐：C - G - Am - F 循环，八音盒音色
+  // ============================================================
+  bgmStart() {
+    const ac = this._ac();
+    if (!ac || this.bgmOn) return;
+    this.bgmOn = true;
+    this._bgmStep = 0;
+    this._bgmNext = ac.currentTime + 0.15;
+    this.bgmGain.gain.cancelScheduledValues(ac.currentTime);
+    this.bgmGain.gain.setValueAtTime(0.0001, ac.currentTime);
+    this.bgmGain.gain.linearRampToValueAtTime(this.bgmVol, ac.currentTime + 1.5);
+    if (this._bgmTimer) clearInterval(this._bgmTimer);
+    this._bgmTimer = setInterval(() => this._bgmTick(), 180);
+    this._bgmTick();
+  }
+
+  bgmStop() {
+    this.bgmOn = false;
+    if (this._bgmTimer) { clearInterval(this._bgmTimer); this._bgmTimer = null; }
+    if (this.bgmGain && this.ac) {
+      this.bgmGain.gain.cancelScheduledValues(this.ac.currentTime);
+      this.bgmGain.gain.setValueAtTime(this.bgmGain.gain.value, this.ac.currentTime);
+      this.bgmGain.gain.linearRampToValueAtTime(0.0001, this.ac.currentTime + 0.5);
+    }
+  }
+
+  bgmToggle() {
+    if (this.bgmOn) this.bgmStop(); else this.bgmStart();
+    return this.bgmOn;
+  }
+
+  _bgmTick() {
+    const ac = this.ac;
+    if (!ac || !this.bgmOn) return;
+    // 说话时自动压低音乐
+    const target = this.speaking ? 0.035 : this.bgmVol;
+    const g = this.bgmGain.gain;
+    g.cancelScheduledValues(ac.currentTime);
+    g.setValueAtTime(Math.max(0.0001, g.value), ac.currentTime);
+    g.linearRampToValueAtTime(target, ac.currentTime + 0.25);
+
+    const BEAT = 0.62; // ≈ 97 BPM，轻快又不吵
+    const CHORDS = [
+      [261.63, 329.63, 392.0],  // C
+      [196.0, 246.94, 293.66],  // G
+      [220.0, 261.63, 329.63],  // Am
+      [174.61, 220.0, 261.63],  // F
+    ];
+    const MELODY = [
+      523.25, 0, 587.33, 659.25, 0, 587.33, 523.25, 0,
+      440.0, 0, 523.25, 587.33, 0, 523.25, 440.0, 0,
+    ];
+
+    while (this._bgmNext < ac.currentTime + 0.7) {
+      const step = this._bgmStep % 16;
+      const at = this._bgmNext - ac.currentTime;
+      const chord = CHORDS[Math.floor(step / 4) % 4];
+
+      // 低音：每小节第一拍
+      if (step % 4 === 0) {
+        this.tone({ freq: chord[0] / 2, dur: 0.9, type: 'sine', gain: 0.1, at, dest: this.bgmGain });
+        // 和弦铺底
+        chord.forEach((f, i) => this.tone({
+          freq: f, dur: 1.5, type: 'sine', gain: 0.028, at: at + i * 0.02, dest: this.bgmGain,
+        }));
+      }
+      // 旋律
+      const m = MELODY[step];
+      if (m) {
+        this.tone({ freq: m, dur: 0.5, type: 'triangle', gain: 0.075, at, dest: this.bgmGain });
+        this.tone({ freq: m * 2, dur: 0.32, type: 'sine', gain: 0.022, at, dest: this.bgmGain });
+      }
+
+      this._bgmNext += BEAT;
+      this._bgmStep++;
+    }
+  }
+
+  // ============================================================
+  //  中文即时反馈（"正确！" / "再想一想"）
+  // ============================================================
+  sayZhShort(text) {
+    return new Promise(resolve => {
+      if (!this._ttsOk || !text) { resolve(false); return; }
+      try {
+        window.speechSynthesis.cancel();
+        const u = new SpeechSynthesisUtterance(text);
+        if (this.voiceZh) u.voice = this.voiceZh;
+        u.lang = 'zh-CN';
+        u.rate = 1.12;
+        u.pitch = 1.12;
+        u.volume = 1;
+        this.speaking = true;
+        let done = false;
+        const off = () => {
+          if (done) return;
+          done = true;
+          this.speaking = false;
+          resolve(true);
+        };
+        u.onend = off;
+        u.onerror = off;
+        setTimeout(off, 2600);
+        window.speechSynthesis.speak(u);
+      } catch (e) {
+        this.speaking = false;
+        resolve(false);
+      }
+    });
   }
 }
 
