@@ -193,7 +193,9 @@ function bindInput() {
       pendingInteract = null;
       e.preventDefault();
     }
-    if (k === 'e' && currentInteract && !ui.isOpen() && !hasActiveMinigame()) {
+    // 交互键：E / 空格 / 回车 都可以
+    if ((k === 'e' || k === ' ' || k === 'spacebar' || k === 'enter') && currentInteract && !ui.isOpen() && !hasActiveMinigame()) {
+      e.preventDefault();
       game.openInteractable(currentInteract);
     }
     if (k === 'escape') {

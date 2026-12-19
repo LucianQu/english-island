@@ -461,7 +461,7 @@ export function buildWorld(scene, renderer) {
       pos: new THREE.Vector3(x, y, z),
       radius: 4.4,
       title: `${unit.name}  ${unit.grade}`,
-      hint: `按 E 打开 ${unit.name} 学习地图`,
+      hint: `按 空格 / Enter 打开 ${unit.name} 学习地图`,
       root: g,
     });
   });
@@ -505,7 +505,7 @@ export function buildWorld(scene, renderer) {
     island.add(g);
     interactables.push({
       id, type, pos: new THREE.Vector3(x, y, z), radius: 4.2,
-      title: `${label}  ${sub}`, hint: `按 E 进入 ${label}`, root: g,
+      title: `${label}  ${sub}`, hint: `按 空格 / Enter 进入 ${label}`, root: g,
     });
   }
 
@@ -521,7 +521,7 @@ export function buildWorld(scene, renderer) {
   interactables.push({
     id: 'house', type: 'house',
     pos: new THREE.Vector3(-0.5, 0.6, -5), radius: 5.0,
-    title: '我的小屋', hint: '按 E 打开装扮商店 / 宠物', root: house,
+    title: '我的小屋', hint: '按 空格 / Enter 打开装扮商店 / 宠物', root: house,
   });
 
   const playerSpawn = new THREE.Vector3(0, groundY(0, 11), 11);
