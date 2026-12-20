@@ -4,7 +4,7 @@
 <meta charset="utf-8" />
 <meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no" />
 <title>英语冒险岛 · 3D 英语学习游戏</title>
-<link rel="stylesheet" href="./src/style.css" />
+<link rel="stylesheet" href="./src/style.css?v=34" />
 <script type="importmap">
 { "imports": { "three": "./vendor/three.module.js" } }
 </script>
@@ -85,6 +85,16 @@
       </div>
       <button id="btn-start" class="big">进入冒险岛 →</button>
       <p class="tiny">进入后会请求麦克风与摄像头权限，用于「嘴巴跟着你动」和「跟读打分」。<br/>不允许也能玩，所有题目都可以点选完成。</p>
+      <div id="buildtag" class="buildtag">版本 —</div>
+      <script>
+        // 版本号不依赖主模块，模块没跑起来也能看见，方便区分「新页面 / 旧缓存页面」
+        (function () {
+          var v = 'v3.4 · 2026-12-20 · 后台音乐修复版';
+          var t = document.getElementById('buildtag');
+          if (t) t.textContent = '版本 ' + v;
+          try { console.log('[英语冒险岛] ' + v); } catch (e) {}
+        })();
+      </script>
       <div id="start-msg" class="msg"></div>
     </div>
   </div>
@@ -109,6 +119,7 @@
   }
 </script>
 
-<script type="module" src="./src/main.js"></script>
+<!-- ?v=34 用于跳过浏览器旧缓存：改了代码就把它加一，老标签页重开必定拿到新代码 -->
+<script type="module" src="./src/main.js?v=34"></script>
 </body>
 </html>

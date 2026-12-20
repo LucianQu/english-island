@@ -422,6 +422,9 @@ export class AudioKit {
     const kill = () => this.panicStop();
     window.addEventListener('pagehide', kill);
     window.addEventListener('beforeunload', kill);
+    // 窗口切到别的程序（另一个浏览器窗口挡在前面）也要静音
+    window.addEventListener('blur', () => this._bgmPause());
+    window.addEventListener('focus', () => this._bgmResume());
     // 手机/平板上切到后台
     document.addEventListener('freeze', () => this._bgmPause());
   }

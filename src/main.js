@@ -14,6 +14,9 @@ import { PET_STAGES } from './data.js';
 const game = new Game();
 window.__game = game;
 
+/** 版本号：页面 / 控制台都会显示，方便确认「我现在开的是不是最新版」 */
+const BUILD = 'v3.4 · 2026-12-20 · 后台音乐修复版';
+
 let renderer, scene, camera, world, player, pet;
 let raycaster, pointerNDC;
 
@@ -42,6 +45,10 @@ async function boot() {
   cameraKit.init();
   // 打开学习面板时把背景音乐压低，关掉再恢复
   ui.onOpenChange = open => { try { audio.bgmDuck(open); } catch (e) { /* ignore */ } };
+
+  const bt = el('buildtag');
+  if (bt) bt.textContent = '版本 ' + BUILD;
+  console.log('[英语冒险岛] ' + BUILD + ' —— 如果你看到的是没有这行字的旧页面，请 Ctrl+F5 刷新');
 
   el('loading').classList.remove('hidden');
   await new Promise(r => setTimeout(r, 30));
