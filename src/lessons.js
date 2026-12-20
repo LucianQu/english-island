@@ -28,7 +28,12 @@ function praiseZh() { return PRAISE_ZH[Math.floor(Math.random() * PRAISE_ZH.leng
 function wrongZh() { return WRONG_ZH[Math.floor(Math.random() * WRONG_ZH.length)]; }
 
 // ---------------- 单元菜单 ----------------
-export function showUnitMenu(game, unitId) {
+/** 回到学习地图（懒加载，避免和 map.js 循环依赖） */
+export function backToMap(game, stageId) {
+  import('./map.js').then(m => m.openMap(game, stageId)).catch(e => console.warn(e));
+}
+
+export function showUnitMenu(game, unitId, opts = {}) {
   const unit = UNIT_BY_ID[unitId];
   if (!unit) return;
   const stage = STAGE_BY_ID[unit.stageId];
@@ -38,6 +43,7 @@ export function showUnitMenu(game, unitId) {
   const isLetter = !!unit.letters;
   const modes = isLetter ? LETTER_MODES : WORD_MODES;
   const keys = Object.keys(modes);
+  const goBack = opts.back || (() => { audio.stopSpeak(); backToMap(game, unit.stageId); });
 
   const html = `
     <button class="close" data-close>✕</button>
@@ -56,7 +62,7 @@ export function showUnitMenu(game, unitId) {
     <div class="chips-title">本单元${isLetter ? '字母' : '单词'}</div>
     <div id="word-chips"></div>
   `;
-  const panel = ui.open(html);
+  const panel = ui.open(html, { back: goBack, backLabel: '返回学习地图' });
 
   const listEl = panel.querySelector('#mode-list');
   keys.forEach(m => {
@@ -76,7 +82,7 @@ export function showUnitMenu(game, unitId) {
     chat.className = 'mode wide-mode';
     chat.innerHTML = `<span class="em">💬</span>
       <span><span class="t">情景对话</span><span class="d">和宠物用英语聊 ${script.length} 句</span></span>`;
-    chat.onclick = () => { audio.stopSpeak(); audio.sfx('tap'); startDialogue(game, unit.stageId); };
+    chat.onclick = () => { audio.stopSpeak(); audio.sfx('tap'); startDialogue(game, unit.stageId, { unitId }); };
     wrap.appendChild(chat);
   }
 
@@ -97,7 +103,8 @@ export function startLesson(game, unitId, mode) {
   const asked = shuffle(pool).slice(0, Math.min(8, pool.length));
   const ctx = { i: 0, right: 0, stars: 0, frags: 0, locked: false };
 
-  const panel = ui.open('', { wide: mode === 'spell' });
+  const goBack = () => { audio.stopSpeak(); showUnitMenu(game, unitId); };
+  const panel = ui.open('', { wide: mode === 'spell', back: goBack });
   const modeInfo = (isLetter ? LETTER_MODES : WORD_MODES)[mode] || { t: '练习' };
 
   function head() {
@@ -120,9 +127,15 @@ export function startLesson(game, unitId, mode) {
   }
 
   function letterWrongPool(word) {
-    const same = unit.letters.filter(w => w.en !== word.en);
-    const all = STAGE_BY_ID.abc.units.flatMap(u => u.letters);
-    return [...same, ...pickN(all.filter(l => l.en !== word.en), 6)];
+    // 去重：同一个字母只作为干扰项出现一次
+    const seen = new Set([word.en]);
+    const out = [];
+    [...unit.letters, ...STAGE_BY_ID.abc.units.flatMap(u => u.letters)].forEach(l => {
+      if (seen.has(l.en)) return;
+      seen.add(l.en);
+      out.push(l);
+    });
+    return out;
   }
 
   // -------- 反馈：音效 + 中文语音 + 英文发音 + 大横幅 --------
@@ -237,7 +250,7 @@ export function startLesson(game, unitId, mode) {
         </div>`;
     }
 
-    panel.innerHTML = `<button class="close" data-close>✕</button>${head()}<div id="qbody">${body}</div><div id="fb"></div>`;
+    panel.innerHTML = `<button class="close" data-close>✕</button>${head()}<div id="qbody">${body}</div><div id="fb"></div>${ui.backBtnHtml('返回玩法菜单')}`;
     bind(w);
   }
 
@@ -406,7 +419,8 @@ export function startLesson(game, unitId, mode) {
         </div>
         <button class="big" id="again" style="margin:14px 0 10px">再来一轮</button>
         <button class="big ghost" data-close>回岛上去</button>
-      </div>`;
+      </div>
+      ${ui.backBtnHtml('返回玩法菜单')}`;
     panel.querySelector('#again').onclick = () => startLesson(game, unitId, mode);
     if (pct >= 70) { audio.sfx('win'); game.maybePraise(); }
   }
@@ -415,10 +429,16 @@ export function startLesson(game, unitId, mode) {
 }
 
 // ---------------- 情景对话 ----------------
-export function startDialogue(game, stageId) {
+export function startDialogue(game, stageId, opts = {}) {
   const script = DIALOGUES[stageId] || DIALOGUES.g1;
   const ctx = { i: 0, ok: 0, tries: 0 };
-  const panel = ui.open('', { wide: false });
+  const goBack = () => {
+    audio.stopSpeak();
+    const uid = opts.unitId || game.state.lastUnit;
+    if (uid) showUnitMenu(game, uid);
+    else backToMap(game, stageId);
+  };
+  const panel = ui.open('', { wide: false, back: goBack });
 
   function render() {
     if (ctx.i >= script.length) return summary();
@@ -447,7 +467,8 @@ export function startDialogue(game, stageId) {
       <div class="row" style="margin-top:12px">
         <button class="big ghost" id="hintbtn" style="flex:1">看答案</button>
         <button class="big ghost" id="nextbtn" style="flex:1">下一句</button>
-      </div>`;
+      </div>
+      ${ui.backBtnHtml('返回玩法菜单')}`;
 
     const micbtn = panel.querySelector('#micbtn');
     const heard = panel.querySelector('#heard');
@@ -512,7 +533,8 @@ export function startDialogue(game, stageId) {
         <h2>对话结束！</h2>
         <p class="lead">成功回答 ${ctx.ok} / ${script.length} 句</p>
         <button class="big" data-close style="margin-top:14px">回岛上去</button>
-      </div>`;
+      </div>
+      ${ui.backBtnHtml('返回玩法菜单')}`;
   }
 
   render();

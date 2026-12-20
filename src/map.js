@@ -90,18 +90,19 @@ export function openMap(game, stageId = null) {
         audio.sfx('tap');
         game.state.lastUnit = b.dataset.unit;
         game.save();
-        showUnitMenu(game, b.dataset.unit);
+        showUnitMenu(game, b.dataset.unit, { back: () => openMap(game, cur) });
       };
     });
     panel.querySelector('#map-continue').onclick = () => {
+      const back = () => openMap(game, cur);
       const id = game.state.lastUnit;
       const unit = id && stage.units.find(u => u.id === id);
-      if (unit) { audio.sfx('tap'); showUnitMenu(game, unit.id); return; }
+      if (unit) { audio.sfx('tap'); showUnitMenu(game, unit.id, { back }); return; }
       // 没有上次记录 → 进入本学段第一个未完成单元
       const idx = stage.units.findIndex((u, i) => isUnitUnlocked(game, stage, i) && unitStat(game, u).pct < 100);
       const target = stage.units[idx >= 0 ? idx : 0];
       audio.sfx('tap');
-      showUnitMenu(game, target.id);
+      showUnitMenu(game, target.id, { back });
     };
   };
 

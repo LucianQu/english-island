@@ -199,7 +199,8 @@ function bindInput() {
       game.openInteractable(currentInteract);
     }
     if (k === 'escape') {
-      if (ui.isOpen()) ui.closePanel();
+      // 有上一级就先返回上一级，没有才整个关掉
+      if (ui.isOpen()) { if (!ui.canBack() || !ui.goBack()) ui.closePanel(); }
       if (hasActiveMinigame()) endActive(game);
     }
     if (k === 'm') toggleMic();

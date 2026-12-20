@@ -49,6 +49,12 @@ const COLOUR_HEX = {
 // ------------------------------------------------------------
 //  公共小工具
 // ------------------------------------------------------------
+/** 当前小游戏「返回上一级」要去的地方（难度选择页） */
+let CUR_BACK = null;
+/** 难度页自己的「返回」去处（游戏乐园 / 回岛上） */
+let DIFF_BACK = null;
+let DIFF_LABEL = '返回游戏乐园';
+
 function say(w) {
   return audio.sayZhShort(w.zh).then(() => audio.speak(w.en, { rate: 0.75 }));
 }
@@ -75,7 +81,7 @@ function summary(game, { emoji, title, ok, total, stars, frags, onAgain }) {
       <button class="big" id="arc-again" style="margin:14px 0 10px">再玩一次</button>
       <button class="big ghost" data-close>回岛上去</button>
     </div>
-  `, { wide: false });
+  `, { wide: false, back: () => CUR_BACK && CUR_BACK(), backLabel: '返回选难度' });
   const again = document.getElementById('arc-again');
   if (again) again.onclick = () => { ui.closePanel(); onAgain(); };
   audio.sfx('win');
@@ -104,7 +110,7 @@ export function startTapGame(game, kind, level = 1) {
   const optCount = level <= 1 ? 2 : level === 2 ? 3 : 4;
   const ROUNDS = 5;
   const ctx = { i: 0, right: 0, stars: 0, frags: 0, locked: false };
-  const panel = ui.open('', { wide: false });
+  const panel = ui.open('', { wide: false, back: () => CUR_BACK && CUR_BACK(), backLabel: '返回选难度' });
 
   function render() {
     if (ctx.i >= ROUNDS) {
@@ -195,7 +201,7 @@ export function startMemory(game, level = 1) {
   ])).map((c, idx) => Object.assign(c, { idx })));
 
   const ctx = { open: [], done: 0, stars: 0, frags: 0, locked: false };
-  const panel = ui.open('', { wide: false });
+  const panel = ui.open('', { wide: false, back: () => CUR_BACK && CUR_BACK(), backLabel: '返回选难度' });
 
   function render() {
     panel.innerHTML = `
@@ -272,7 +278,7 @@ export function startPaint(game, level = 1) {
   const ROUNDS = 5;
   const targets = pickN(all, Math.min(ROUNDS, all.length));
   const ctx = { i: 0, right: 0, stars: 0, frags: 0, locked: false };
-  const panel = ui.open('', { wide: false });
+  const panel = ui.open('', { wide: false, back: () => CUR_BACK && CUR_BACK(), backLabel: '返回选难度' });
 
   function canvasHtml() {
     return `<div class="paint-canvas">
@@ -354,7 +360,7 @@ export function startCandy(game, level = 1) {
   const animals = unitWords('g2', 'g2u2');
   const ROUNDS = 4;
   const ctx = { i: 0, right: 0, stars: 0, frags: 0, locked: false };
-  const panel = ui.open('', { wide: false });
+  const panel = ui.open('', { wide: false, back: () => CUR_BACK && CUR_BACK(), backLabel: '返回选难度' });
 
   function render() {
     if (ctx.i >= ROUNDS) {
@@ -425,7 +431,7 @@ export function startDrive(game, kind = 'driver', level = 1) {
   const optCount = level <= 1 ? 2 : 3;
   const ROUNDS = 4;
   const ctx = { i: 0, right: 0, stars: 0, frags: 0, locked: false };
-  const panel = ui.open('', { wide: false });
+  const panel = ui.open('', { wide: false, back: () => CUR_BACK && CUR_BACK(), backLabel: '返回选难度' });
 
   function render() {
     if (ctx.i >= ROUNDS) {
@@ -514,7 +520,7 @@ export function startRiver(game, level = 1) {
   const pool = poolFor(level);
   const STEPS = 4;
   const ctx = { step: 0, right: 0, stars: 0, frags: 0, locked: false };
-  const panel = ui.open('', { wide: false });
+  const panel = ui.open('', { wide: false, back: () => CUR_BACK && CUR_BACK(), backLabel: '返回选难度' });
 
   function render() {
     if (ctx.step >= STEPS) {
@@ -613,6 +619,7 @@ const DIFF = {
 
 export function startArcade(game, id, level = 1) {
   const n = Math.max(1, Math.min(3, level));
+  CUR_BACK = () => openDiff(game, ARCADE_GAMES.find(g => g.id === id), DIFF_BACK, DIFF_LABEL);
   switch (id) {
     case 'match': return startMemory(game, n);
     case 'river': return startRiver(game, n);
@@ -626,7 +633,9 @@ export function startArcade(game, id, level = 1) {
   }
 }
 
-function openDiff(game, g) {
+function openDiff(game, g, back = null, backLabel = '返回游戏乐园') {
+  DIFF_BACK = back;
+  DIFF_LABEL = backLabel;
   ui.open(`
     <button class="close" data-close>✕</button>
     <div class="arc-end">
@@ -641,7 +650,11 @@ function openDiff(game, g) {
         <span class="df-body"><b>${DIFF[lv].name}</b><small>${DIFF[lv].desc}</small></span>
       </button>`).join('')}
     </div>
-  `, { wide: false });
+  `, {
+    wide: false,
+    back: back || (() => { audio.stopSpeak(); openArcadeMenu(game); }),
+    backLabel,
+  });
 
   const p = document.getElementById('panel');
   p.querySelectorAll('[data-lv]').forEach(b => {
@@ -655,7 +668,7 @@ function openDiff(game, g) {
 /** 直接从岛上的摊位进入某一个游戏（先选难度） */
 export function openArcadeGame(game, id) {
   const g = ARCADE_GAMES.find(x => x.id === id);
-  if (g) openDiff(game, g);
+  if (g) openDiff(game, g, () => { audio.stopSpeak(); ui.closePanel(); }, '回岛上');
   else openArcadeMenu(game);
 }
 

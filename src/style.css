@@ -182,6 +182,21 @@ button{font-family:inherit;cursor:pointer;border:none;background:none;color:inhe
 }
 .panel .close:hover{background:#e8edf3}
 
+/* 返回上一级：面板左上角，一直在（✕ 在右上角 = 全部退出） */
+.panel.has-back{padding-top:64px}
+.panel .backbtn{
+  position:absolute;top:14px;left:14px;z-index:6;
+  display:inline-flex;align-items:center;gap:6px;
+  padding:8px 14px;border-radius:12px;
+  background:linear-gradient(180deg,#f4f8ff,#e6f0ff);
+  border:2px solid #c8dcff;color:#153f7d;
+  font-size:15px;font-weight:900;
+  box-shadow:0 4px 12px rgba(21,63,125,.08);
+  transition:transform .12s;
+}
+.panel .backbtn:hover{transform:translateY(-1px)}
+.panel .backbtn:active{transform:scale(.98)}
+
 .row{display:flex;gap:10px;flex-wrap:wrap}
 .grid2{display:grid;grid-template-columns:1fr 1fr;gap:12px}
 

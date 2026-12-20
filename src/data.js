@@ -48,7 +48,8 @@ function letterUnits() {
     title: g.title,
     zh: g.zh,
     icon: g.icon,
-    letters: LETTERS.slice(gi * 5, gi * 5 + 6),
+    // A~E / F~J / K~O / P~T 各 5 个，最后一组 U~Z 是 6 个（总共 26 个，不重复）
+    letters: LETTERS.slice(gi * 5, gi === groups.length - 1 ? LETTERS.length : gi * 5 + 5),
     words: [],
   }));
 }
