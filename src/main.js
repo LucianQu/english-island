@@ -40,6 +40,8 @@ let lastSave = 0;
 async function boot() {
   ui.init();
   cameraKit.init();
+  // 打开学习面板时把背景音乐压低，关掉再恢复
+  ui.onOpenChange = open => { try { audio.bgmDuck(open); } catch (e) { /* ignore */ } };
 
   el('loading').classList.remove('hidden');
   await new Promise(r => setTimeout(r, 30));
@@ -505,6 +507,7 @@ function bootStartScreen() {
     // 用户手势里启动音频（浏览器要求），主界面音乐从这里开始
     try {
       game.applySoundSettings();
+      audio.setupLifecycle();
       if (game.state.settings.bgm) audio.bgmStart();
     } catch (e) { console.warn(e); }
 

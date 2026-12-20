@@ -71,6 +71,10 @@ export class AudioKit {
     this._bgmTimer = null;
     this._bgmNext = 0;
     this._bgmStep = 0;
+    this._bgmDuck = false;      // 打开学习面板时压低音量
+    this._bgmWant = false;      // 用户想要音乐（切后台/切标签时静音，回来恢复）
+    this._lifeOn = false;
+    this._bc = undefined;       // 多标签页互斥用
     this.sfxOn = true;
   }
 
@@ -402,23 +406,97 @@ export class AudioKit {
 
   // ============================================================
   //  背景音乐：C - G - Am - F 循环，八音盒音色
+  //  · 切到别的标签页 / 最小化 → 立即静音，回来再接着放
+  //  · 关掉页面 → 彻底停掉（不留后台声音）
+  //  · 同时开了好几个标签页 → 只让最后一个点的那个响，不会叠在一起
   // ============================================================
+  setupLifecycle() {
+    if (this._lifeOn) return;
+    this._lifeOn = true;
+
+    document.addEventListener('visibilitychange', () => {
+      if (document.hidden) this._bgmPause();
+      else this._bgmResume();
+    });
+
+    const kill = () => this.panicStop();
+    window.addEventListener('pagehide', kill);
+    window.addEventListener('beforeunload', kill);
+    // 手机/平板上切到后台
+    document.addEventListener('freeze', () => this._bgmPause());
+  }
+
+  /** 后台/失焦：静音并挂起音频（浏览器就不会再发声） */
+  _bgmPause() {
+    if (this._bgmTimer) { clearInterval(this._bgmTimer); this._bgmTimer = null; }
+    if (this.master && this.ac) {
+      this.master.gain.cancelScheduledValues(this.ac.currentTime);
+      this.master.gain.setValueAtTime(0.0001, this.ac.currentTime);
+    }
+    try { if (this.ac && this.ac.state === 'running') this.ac.suspend().catch(() => {}); } catch (e) { /* ignore */ }
+    try { window.speechSynthesis && window.speechSynthesis.cancel(); } catch (e) { /* ignore */ }
+  }
+
+  /** 回到前台：只有在「音乐开关是开」的情况下才继续 */
+  _bgmResume() {
+    try { if (this.ac && this.ac.state === 'suspended') this.ac.resume().catch(() => {}); } catch (e) { /* ignore */ }
+    if (this.master && this.ac) this.master.gain.setValueAtTime(0.9, this.ac.currentTime);
+    if (!this.bgmOn || !this.ac) return;
+    // 节拍器在后台被停掉了，这里重新拉起来
+    this._bgmNext = this.ac.currentTime + 0.15;
+    if (this._bgmTimer) clearInterval(this._bgmTimer);
+    this._bgmTimer = setInterval(() => this._bgmTick(), 180);
+    this._bgmTick();
+  }
+
+  /** 关页面/离开：彻底断电 */
+  panicStop() {
+    this.bgmOn = false;
+    this._bgmWant = false;
+    if (this._bgmTimer) { clearInterval(this._bgmTimer); this._bgmTimer = null; }
+    try { window.speechSynthesis && window.speechSynthesis.cancel(); } catch (e) { /* ignore */ }
+    try { if (this.ac && this.ac.state !== 'closed') this.ac.close(); } catch (e) { /* ignore */ }
+    this.ac = null;
+    this.master = null;
+    this.bgmGain = null;
+  }
+
+  /** 多标签页互斥：别的标签页要放音乐，这边就停 */
+  _chan() {
+    if (this._bc !== undefined) return this._bc;
+    this._bc = null;
+    try {
+      this._bc = new BroadcastChannel('english-island-bgm');
+      this._bc.onmessage = e => {
+        if (e.data === 'bgm-claim' && this.bgmOn) this.bgmStop(false);
+      };
+    } catch (e) { this._bc = null; }
+    return this._bc;
+  }
+
   bgmStart() {
+    if (document.hidden) { this.bgmOn = true; return; }   // 后台先记着，回来再放
     const ac = this._ac();
     if (!ac || this.bgmOn) return;
     this.bgmOn = true;
+    this._bgmWant = true;
     this._bgmStep = 0;
     this._bgmNext = ac.currentTime + 0.15;
+    this.master.gain.cancelScheduledValues(ac.currentTime);
+    this.master.gain.setValueAtTime(0.9, ac.currentTime);
     this.bgmGain.gain.cancelScheduledValues(ac.currentTime);
     this.bgmGain.gain.setValueAtTime(0.0001, ac.currentTime);
     this.bgmGain.gain.linearRampToValueAtTime(this.bgmVol, ac.currentTime + 1.5);
     if (this._bgmTimer) clearInterval(this._bgmTimer);
     this._bgmTimer = setInterval(() => this._bgmTick(), 180);
     this._bgmTick();
+    // 告诉别的标签页：音乐由我这边放
+    try { const c = this._chan(); if (c) c.postMessage('bgm-claim'); } catch (e) { /* ignore */ }
   }
 
-  bgmStop() {
+  bgmStop(byUser = true) {
     this.bgmOn = false;
+    if (byUser) this._bgmWant = false;
     if (this._bgmTimer) { clearInterval(this._bgmTimer); this._bgmTimer = null; }
     if (this.bgmGain && this.ac) {
       this.bgmGain.gain.cancelScheduledValues(this.ac.currentTime);
@@ -432,11 +510,16 @@ export class AudioKit {
     return this.bgmOn;
   }
 
+  /** 打开学习面板时把音乐压低一点，别吵到孩子听发音 */
+  bgmDuck(on) {
+    this._bgmDuck = !!on;
+  }
+
   _bgmTick() {
     const ac = this.ac;
     if (!ac || !this.bgmOn) return;
-    // 说话时自动压低音乐
-    const target = this.speaking ? 0.035 : this.bgmVol;
+    // 说话 / 打开面板时自动压低音乐
+    const target = this.speaking ? 0.03 : (this._bgmDuck ? 0.045 : this.bgmVol);
     const g = this.bgmGain.gain;
     g.cancelScheduledValues(ac.currentTime);
     g.setValueAtTime(Math.max(0.0001, g.value), ac.currentTime);

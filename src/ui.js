@@ -66,6 +66,7 @@ export const ui = {
     this._ensureBack();
     this.overlay.classList.remove('hidden');
     p.scrollTop = 0;
+    if (typeof this.onOpenChange === 'function') this.onOpenChange(true);
     return p;
   },
 
@@ -91,6 +92,7 @@ export const ui = {
     this.overlay.classList.add('hidden');
     this.panel.innerHTML = '';
     this._back = null;
+    if (typeof this.onOpenChange === 'function') this.onOpenChange(false);
     const hs = this._closeHandlers.slice();
     this._closeHandlers = [];
     hs.forEach(fn => { try { fn(); } catch (e) { console.warn(e); } });
